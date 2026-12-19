@@ -152,7 +152,8 @@ st.caption("Interactive Compliance Debt + Next-Month Risk Forecast Dashboard")
 
 row0 = city_stats.iloc[0].to_dict() if len(city_stats) else {}
 open_total = pick(row0, ["open_total", "open_rows", "open_records", "open_total_rows", "open_cases"])
-overdue_share = pick(row0, ["overdue_share", "overdue_pct", "overdue_share_open", "share_overdue"])
+overdue_share = pick(row0, ["overdue_share", "overdue_pct", "overdue_share_open", "share_overdue",
+                             "overdue_share_open_w_comply_by"])
 median_overdue = pick(row0, ["median_overdue_days", "overdue_days_median", "median_days_overdue", "median_overdue"])
 p95_overdue = pick(row0, ["p95_overdue_days", "overdue_days_p95", "p95_days_overdue", "p95_overdue"])
 
@@ -338,23 +339,27 @@ with tabs[1]:
 with tabs[2]:
     st.subheader("Model Actionability + Drivers")
 
-    action_df = action.copy()
+    # One wide row (precision_at_0.5pct, lift_at_0.5pct, ...) -> one row per k
+    summary = action.iloc[0]
+    baseline = summary["baseline_positive_rate"]
+    action_df = pd.DataFrame(
+        [(k, summary[f"precision_at_{k}pct"], summary[f"lift_at_{k}pct"]) for k in (0.5, 1.0, 2.0, 5.0)],
+        columns=["k_pct", "precision", "lift"],
+    )
 
-    xcol = next((c for c in ["k_pct", "k", "top_k_pct", "top_pct"] if c in action_df.columns), None)
-    ycol = next((c for c in ["precision", "precision_at_k", "precision_at_k_pct"] if c in action_df.columns), None)
-
-    if xcol and ycol:
-        fig_a = px.line(
-            action_df.sort_values(xcol),
-            x=xcol,
-            y=ycol,
-            markers=True,
-            title="Precision among top-ranked parcels",
-        )
-        fig_a.update_layout(height=420, margin=dict(l=0, r=0, t=40, b=0))
-        st.plotly_chart(fig_a, width="stretch")
-    else:
-        st.dataframe(action_df, width="stretch", hide_index=True)
+    fig_a = px.line(
+        action_df,
+        x="k_pct",
+        y="precision",
+        hover_data={"lift": ":.1f"},
+        markers=True,
+        title="Precision among top-ranked parcels",
+        labels={"k_pct": "Top % of parcels inspected", "precision": "Precision", "lift": "Lift vs random"},
+    )
+    fig_a.add_hline(y=baseline, line_dash="dash", annotation_text=f"Random baseline ({baseline:.1%})")
+    fig_a.update_yaxes(tickformat=".0%", rangemode="tozero")
+    fig_a.update_layout(height=420, margin=dict(l=0, r=0, t=40, b=0))
+    st.plotly_chart(fig_a, width="stretch")
 
     st.divider()
 
