@@ -136,10 +136,11 @@ def load_parcel_centroids():
 # ---------- Load tables ----------
 city_stats = load_csv("city_overdue_stats.csv")
 nhood_debt = load_csv("nhood_overdue_burden.csv")
-parcel_forecast = load_csv("parcel_risk_forecast_2025_01_from_2024_12_.csv")
-action = load_csv("model_actionability_summary.csv")
-feat_imp = load_csv("model_feature_importance.csv")
-validated = load_csv("nhood_risk_validated_2024_12.csv")
+parcel_forecast = load_csv("parcel_risk_forecast_2025_01_from_2024_12_hygiene.csv")
+action = load_csv("model_actionability_summary_hygiene.csv")
+cv = load_csv("model_cv_results_hygiene.csv")
+feat_imp = load_csv("model_feature_importance_hygiene.csv")
+validated = load_csv("nhood_risk_validated_2024_12_hygiene.csv")
 
 # Geo artifacts
 nhood_geojson, nhood_centroids = load_nhood_geo()
@@ -338,6 +339,10 @@ with tabs[1]:
 # =====================================================
 with tabs[2]:
     st.subheader("Model Actionability + Drivers")
+    st.caption(
+        f"LightGBM with ID-like fields removed. Backtest: {len(cv)} one-month folds "
+        f"(Mar, Jun, Sep and Dec 2024), {cv['n_val'].iloc[0]:,} parcels in each."
+    )
 
     # One wide row (precision_at_0.5pct, lift_at_0.5pct, ...) -> one row per k
     summary = action.iloc[0]
