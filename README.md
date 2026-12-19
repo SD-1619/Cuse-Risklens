@@ -1,104 +1,105 @@
-# Cuse-Risklens
-Quantifying Syracuse's compliance debt and using crime and parking signals to forecast which parcels are most at risk next month.
+# Cuse-RiskLens
 
-## Inspiration
-City services like code enforcement operate under a hard constraint: inspection capacity is limited, but the “need” is not. When we explored Syracuse’s open municipal datasets, one pattern immediately stood out—many open code cases were already past their comply-by dates. That raised a simple question with real operational value:
+Where Syracuse's overdue code violations pile up, and which parcels are most likely to get a new case next month.
 
-> If the backlog (“compliance debt”) is so large, where is it concentrated, and how can we visualize actionable priorities?
+**Live app:** https://cuse-risklens.streamlit.app/
 
-We built this project to make that answer obvious in a single visual story: debt hotspots, pressure signals (crime/parking), and a validated risk surface for what might happen next.
+**Notebook:** [Cuse-RiskLens.ipynb](Cuse-RiskLens.ipynb) ([open in nbviewer](https://nbviewer.org/github/SD-1619/Cuse-Risklens/blob/main/Cuse-RiskLens.ipynb) if GitHub does not render it)
 
----
+**Slides:** [Cuse-Risklens.pdf](Cuse-Risklens.pdf)
 
-## What it does
-**BacklogBeacon** is a visualization-first risk mapping system that:
-- Quantifies **compliance debt**: how overdue open code cases are relative to comply-by dates.
-- Shows **where the backlog concentrates** (inequality / concentration curve + choropleths).
-- Compares **crime and parking hotspots** across 2023 vs 2024 using **shared color scales** for honest year-to-year comparison.
-- Produces an **actionable parcel risk ranking** (next-month risk) and a **validated neighborhood risk surface**.
+![Neighborhood debt map with the top 10 neighborhoods outlined](docs/screenshot_debt.png)
 
-Our core “decision” visualization is **Precision@K**: if a team can inspect only the top \(K\%\) highest-risk parcels, how many true next-month cases can they catch compared to random selection?
+## Context
 
----
+We built this at the Syracuse University Datathon 2026, a 24-hour hackathon held Feb 21 to 22, 2026, on the City of Syracuse open data track. We were a team of two, Sangram Dighe and Vaishnavi Kadam. The judges scored it 95/100.
 
-## How we built it
+## The problem
 
-### Data sources (provided datasets only)
-We used only the City of Syracuse datasets provided for Track 3:
-- Parcel Map (Q1 2024) for parcel geometry, neighborhood/tract context, and parcel attributes.
-- Code Violations (2017–present) as the enforcement signal (including comply-by dates and open/closed status).
-- Crime datasets (2023–2025; our comparisons focus on complete years 2023–2024).
-- Parking Violations (2023–present; maps use the coordinate-available subset).
+When Syracuse records a code violation, it usually sets a comply-by date. Many open violations are long past that date. We call this backlog compliance debt. Inspectors cannot visit every property, so we asked two questions: where is the debt concentrated, and which parcels should be checked first?
 
-### Pipeline (reproducible)
-We implemented a reproducible notebook pipeline:
-1. **Load + clean**
-   - Standardize column names, parse dates, normalize IDs.
-   - Filter implausible coordinates/timestamps (e.g., future-date artifacts).
-2. **Integrate**
-   - Join code violations to parcels primarily using **SBL** (high match rate).
-   - Dissolve parcel polygons into **neighborhood boundaries** for consistent mapping.
-3. **Feature engineering**
-   - Monthly aggregation for crime/parking pressure signals.
-   - Rolling windows for recent pressure: \(30/90\)-day and \(3/6\)-month rollups (depending on layer).
-4. **Visualization-first analysis**
-   - Log-scaled burden maps for heavy-tailed distributions.
-   - Shared-scale side-by-side maps (2023 vs 2024) for crime and parking.
-5. **Validated prediction**
-   - Train a **LightGBM** model (hygiene version removing ID-like fields).
-   - Time-based backtesting (train \(\le T\), validate at \(T\)) with operational metrics.
+## Data
 
-### Model objective
-We framed prediction as a ranking problem:
-- Target: does a parcel receive a new code complaint in the next month?
-- Evaluate ranking quality using:
-  - PR-AUC (appropriate for rare events)
-  - Precision@K (directly interpretable for inspection capacity)
+Four City of Syracuse open datasets:
 
----
+| Dataset | Years used |
+|---|---|
+| Parcel Map | Q1 2024 |
+| Code Violations | 2017 to Feb 2026 |
+| Crime | 2023 and 2024, plus a few days of 2025 |
+| Parking Violations | 2023 to Oct 2025, only tickets with coordinates |
 
-## Challenges we ran into
-- **Messy timestamps and partial-year coverage**  
-  Some datasets contained out-of-range timestamps (e.g., far-future values) or partial-year exports. We added strict plausibility filters and limited year-over-year comparisons to complete years.
-- **Coordinate availability differences**  
-  Parking data had a substantial fraction of rows without coordinates. We separated “all tickets” trends from “coordinate-available tickets” trends to avoid misleading conclusions.
-- **Fair map comparison**  
-  Choropleths can be deceptive if each year uses a different color scale. We enforced shared scales across years (and used robust caps when needed) to make comparisons honest.
-- **Avoiding “leaky” predictors**  
-  GIS exports often include internal identifiers (e.g., `objectid`). We implemented a hygiene model that removes ID-like fields to keep the story credible to judges.
+## Method
 
----
+1. **Clean.** Standardize IDs and dates, and drop placeholder dates and impossible coordinates.
+2. **Join.** Match violations to parcels on SBL, the parcel ID. 99.5% of violation records match.
+3. **Build monthly features.** One row per parcel per month: recent cases (3, 6 and 12 month windows), time since the last case, parcel attributes, and neighborhood crime and parking counts (3 and 6 month windows).
+4. **Predict.** A LightGBM model ranks parcels by the chance of a new case next month. The modeling window is 2023 to 2024.
+5. **Backtest by time.** For each test month, train only on earlier months.
+6. **Hygiene step.** We removed five fields that describe the map file, not the property: three `objectid` columns, shape area and shape length. One of them had been the model's second most used feature. This is the model reported here and used in the app.
 
-## Accomplishments that we're proud of
-- Built a **visualization-first story** where each figure has one clear takeaway.
-- Quantified and mapped **compliance debt** in a way that is immediately actionable.
-- Produced **shared-scale year-over-year hotspot maps** (crime and parking) that support honest comparison.
-- Delivered a **validated risk surface** and **Precision@K** actionability framing—translating ML performance into operational decisions.
+## Results
 
----
+### Compliance debt (as of Feb 19, 2026)
 
-## What we learned
-- Visualization quality isn’t just aesthetics—**scale choices, comparability, and honest encoding** determine whether a map misleads or informs.
-- For rare-event civic problems, **PR-AUC + Precision@K** communicates value better than accuracy.
-- “Small data issues” (timestamps, missing coordinates, ID fields) can dominate outcomes unless handled early.
-- A strong civic analytics project needs a **spine** (parcels/neighborhoods) that all signals can map onto.
+- 93.9% of open violations with a comply-by date are overdue.
+- The median is 367 days overdue. The 95th percentile is 1,848 days.
+- 10 of 32 neighborhoods hold 60.5% of all overdue days. Northside has the most.
 
----
+### Next-month risk model
 
-## What's next for BacklogBeacon
-- Add **Vacant** and **Unfit** property datasets to refine severity tiers (e.g., distinguishing “overdue but low risk” vs “overdue + high hazard”).
-- Improve spatial granularity with **grid/hex hotspots** (in addition to neighborhood aggregation) for corridor-level targeting.
-- Add simple **calibration** (e.g., isotonic/Platt) so risk scores can be interpreted more like probabilities where appropriate.
-- Build an interactive dashboard layer for stakeholders (while keeping the offline, reproducible pipeline intact).
+Average over 4 one-month test folds (Mar, Jun, Sep and Dec 2024), with 17,589 parcels in each.
 
----
+| Parcels checked | Precision | Lift over random |
+|---|---|---|
+| Top 0.5% (87 parcels) | 22.4% | 6.3x |
+| Top 1% (175 parcels) | 14.6% | 4.1x |
+| Top 2% (351 parcels) | 12.0% | 3.4x |
+| Top 5% (879 parcels) | 8.6% | 2.4x |
 
-### Metrics we highlight (for judges)
-If a neighborhood’s baseline next-month case rate is \(p\), and our top-\(K\%\) selection has precision \(P@K\), then the operational “lift” is:
+| Metric | Value |
+|---|---|
+| Baseline rate (random pick) | 3.6% |
+| PR-AUC | 0.074 |
+| ROC-AUC | 0.669 |
 
-$$
-\text{Lift@K} = \frac{P@K}{p}
-$$
+PR-AUC is low in absolute terms because new cases are rare, about 3.6% of these parcels a month. The useful number is the lift when only a few parcels can be checked: the top 1% of our ranking finds about 4 times as many new cases as a random pick.
 
-This converts model performance into “how many more true cases we catch per inspection,” which is the real operational goal.
+## The dashboard
 
+- **Neighborhood Debt:** map and ranking of overdue violations, with the top neighborhoods outlined.
+- **Parcel Risk:** map of the highest-scoring parcels. Use it to see the ranking, not to judge accuracy (see Limitations).
+- **Model Insights:** backtest precision against the random baseline, and the features the model uses most.
+
+## Run locally
+
+```
+git clone https://github.com/SD-1619/Cuse-Risklens.git
+cd Cuse-Risklens
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+The app only reads the small files in `data/`. You do not need the raw data or the notebook to run it.
+
+## Repo structure
+
+```
+app.py                  Streamlit dashboard
+requirements.txt        Pinned packages
+Cuse-RiskLens.ipynb     Full pipeline: cleaning, features, model, figures
+Cuse-Risklens.pdf       Slides
+data/                   Map files and result tables the app reads
+visualizations/         Figures from the notebook
+docs/                   Dashboard screenshots
+```
+
+## Limitations
+
+- **Rare events and a limited set of parcels.** Each test month has only 517 to 777 parcels with a new case, so results move from month to month. The model covers parcels with at least one case since 2017, not every parcel in the city.
+- **Few test windows.** There are four test months, and each one was also used to decide when to stop training. The Parcel Risk map comes from a final model that had already seen the month it scores, so its scores look more certain than they should. Only the backtest numbers above measure accuracy.
+- **Enforcement changes over time.** The data shows where the city recorded violations, not where every problem is. If inspection patterns change, the ranking can drift.
+
+## Credits
+
+Built by Sangram Dighe and Vaishnavi Kadam.
