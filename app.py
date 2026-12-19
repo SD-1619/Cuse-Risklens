@@ -90,7 +90,19 @@ def load_nhood_geo():
     geojson = json.loads(gdf_wgs.to_json())
     centroids = gdf_wgs[["nhood", "centroid_lat", "centroid_lon"]].copy()
 
-    return geojson, centroids
+    # Outer edges for highlighting. Polygons are dissolved parcels with street gaps,
+    # so grow then shrink by 30 m (UTM 18N) to join the blocks first.
+    merged = gdf_wgs.set_index("nhood").geometry.to_crs(32618).buffer(30).buffer(-30).to_crs(4326)
+    outlines = {}
+    for name, part in merged.explode().items():
+        if part is None or part.is_empty:
+            continue
+        lon, lat = part.exterior.xy
+        lons, lats = outlines.setdefault(name, ([], []))
+        lons.extend([*lon, None])  # None breaks the line between parts
+        lats.extend([*lat, None])
+
+    return geojson, centroids, outlines
 
 
 @st.cache_data
@@ -143,7 +155,7 @@ feat_imp = load_csv("model_feature_importance_hygiene.csv")
 validated = load_csv("nhood_risk_validated_2024_12_hygiene.csv")
 
 # Geo artifacts
-nhood_geojson, nhood_centroids = load_nhood_geo()
+nhood_geojson, nhood_centroids, nhood_outlines = load_nhood_geo()
 parcel_centroids = load_parcel_centroids()
 
 
@@ -180,7 +192,7 @@ with tabs[0]:
         "Share overdue among open cases": "overdue_share",
         "Median overdue days": "overdue_days_median",
         "P95 overdue days": "overdue_days_p95",
-        "Open overdue rows": "open_overdue_rows",
+        "Open violations with a comply-by date": "open_overdue_rows",
     }
     available = [k for k, v in metric_map.items() if v in nhood_debt.columns]
     if not available:
@@ -219,21 +231,20 @@ with tabs[0]:
     # Make borders visible + slightly fade fill so outlines/labels pop
     fig.update_traces(marker_line_width=0.6, marker_line_color="rgba(0,0,0,0.35)", marker_opacity=0.92)
 
-    # Overlay: thick red outlines for top-K
+    # Overlay: red outlines for top-K
     df_top = df[df["is_topk"]].copy()
     if len(df_top) > 0:
-        fig_top = px.choropleth(
-            df_top,
-            geojson=nhood_geojson,
-            featureidkey="properties.nhood",
-            locations="nhood",
-            color=metric_col,  # required, we’ll hide fill
+        edges = [nhood_outlines[n] for n in df_top["nhood"] if n in nhood_outlines]
+        fig.add_trace(
+            go.Scattergeo(
+                lon=[x for lons, _ in edges for x in lons],
+                lat=[y for _, lats in edges for y in lats],
+                mode="lines",
+                line=dict(width=2.5, color="#FF2D2D"),
+                hoverinfo="skip",
+                showlegend=False,
+            )
         )
-        for tr in fig_top.data:
-            tr.marker.opacity = 0.0
-            tr.marker.line.width = 5
-            tr.marker.line.color = "#FF2D2D"
-        fig.add_traces(fig_top.data)
 
         # Add numbered centroid labels for top-K so the slider change is SUPER obvious
         label_pts = df_top.merge(nhood_centroids, on="nhood", how="left").dropna(subset=["centroid_lat", "centroid_lon"])
@@ -278,7 +289,6 @@ with tabs[1]:
     st.subheader("Parcel-level Next-Month Risk")
 
     pct = st.slider("Show top X% highest-risk parcels", 0.5, 5.0, 1.0, 0.5)
-    max_points = st.slider("Max points (performance)", 1000, 15000, 6000, 500)
 
     df_risk = parcel_forecast.copy()
     if "sbl" not in df_risk.columns:
@@ -306,8 +316,6 @@ with tabs[1]:
     joined["risk_pct_rank"] = 100.0 * (joined["risk_rank"] - 1) / max(len(joined) - 1, 1)
 
     filt = joined[joined["risk_pct_rank"] <= pct].sort_values("risk_score", ascending=False).copy()
-    if len(filt) > max_points:
-        filt = filt.head(max_points)
 
     fig2 = px.scatter_map(
         filt,
