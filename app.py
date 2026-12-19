@@ -253,7 +253,8 @@ with tabs[0]:
 
     with c2:
         st.markdown("### Top neighborhoods")
-        show_cols = ["nhood", metric_col, "overdue_share"] if "overdue_share" in df.columns else ["nhood", metric_col]
+        # dict.fromkeys drops the duplicate when metric_col is itself "overdue_share"
+        show_cols = list(dict.fromkeys(["nhood", metric_col, "overdue_share"]))
         show_cols = [c for c in show_cols if c in df.columns]
         st.dataframe(
             df.sort_values(metric_col, ascending=False)[show_cols].head(top_k),
@@ -313,6 +314,7 @@ with tabs[1]:
         color="risk_score",
         hover_name="sbl",
         hover_data=[c for c in ["nhood", "risk_score", "total_av", "yr_built"] if c in filt.columns],
+        center={"lat": filt["centroid_lat"].mean(), "lon": filt["centroid_lon"].mean()},
         zoom=11,
         height=650,
         color_continuous_scale="Plasma",
