@@ -287,6 +287,11 @@ with tabs[0]:
 # =====================================================
 with tabs[1]:
     st.subheader("Parcel-level Next-Month Risk")
+    # Measured offline: January 2025 outcomes are not in data/
+    st.caption(
+        "The model was trained only on months before December 2024, so this is what it would have predicted "
+        "for January 2025. Of the top 1% parcels, about 17% got a new case in January 2025, vs 3.2% of all parcels."
+    )
 
     pct = st.slider("Show top X% highest-risk parcels", 0.5, 5.0, 1.0, 0.5)
 
