@@ -1,18 +1,23 @@
 # Cuse-RiskLens
 
-Where Syracuse's overdue code violations pile up, and which parcels are most likely to get a new case next month.
+Where Syracuse's overdue code violations pile up, and which parcels are most likely to get a new case next month. Built in 24 hours at CuseHacks - Datathon 2026, scored 95/100 by the judges.
+
+- **Compliance debt mapped:** 93.9% of open violations with a comply-by date are overdue, and 10 of 32 neighborhoods hold 60.5% of all overdue days.
+- **Inspection ranking that works:** the top 1% of parcels our LightGBM model flags get a new case about 4x as often as a random pick, in a time-based backtest.
+- **Audited after the event:** we found and fixed leakage in our own model, and the lift held at 4.2x to 4.7x in every version.
+- **Live dashboard:** interactive maps of debt and next-month risk, built with Streamlit and Plotly.
 
 **Live app:** https://cuse-risklens.streamlit.app/
 
 **Notebook:** [Cuse-RiskLens.ipynb](Cuse-RiskLens.ipynb) ([open in nbviewer](https://nbviewer.org/github/SD-1619/Cuse-Risklens/blob/main/Cuse-RiskLens.ipynb) if GitHub does not render it)
 
-**Slides:** [Cuse-Risklens.pdf](Cuse-Risklens.pdf)
+**Slides:** [Cuse-RiskLens-Hackathon-ppt.pdf](Cuse-RiskLens-Hackathon-ppt.pdf)
 
 ![Neighborhood debt map with the top 10 neighborhoods outlined](docs/screenshot_debt.png)
 
 ## Context
 
-We built this at the Syracuse University Datathon 2026, a 24-hour hackathon held Feb 21 to 22, 2026, on the City of Syracuse open data track. We were a team of two, Sangram Dighe and Vaishnavi Kadam. The judges scored it 95/100.
+We built this at CuseHacks - Datathon 2026, a 24-hour hackathon held Feb 21 to 22, 2026, in Track 3 (Visualization and Forecasting) using City of Syracuse open data. We were a team of two, Sangram Dighe and Vaishnavi Kadam. The judges scored it 95/100.
 
 ## The problem
 
@@ -109,7 +114,7 @@ The app only reads the small files in `data/`. You do not need the raw data or t
 app.py                  Streamlit dashboard
 requirements.txt        Pinned packages
 Cuse-RiskLens.ipynb     Full pipeline: cleaning, features, model, figures
-Cuse-Risklens.pdf       Slides
+Cuse-RiskLens-Hackathon-ppt.pdf   Slides
 data/                   Map files and result tables the app reads
 visualizations/         Figures from the notebook
 docs/                   Dashboard screenshots
