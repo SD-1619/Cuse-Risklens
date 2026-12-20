@@ -65,11 +65,32 @@ Average over 4 one-month test folds (Mar, Jun, Sep and Dec 2024), with 17,589 pa
 
 PR-AUC is low in absolute terms because new cases are rare, about 3.6% of these parcels a month. The useful number is the lift when only a few parcels can be checked: the top 1% of our ranking finds about 4 times as many new cases as a random pick.
 
+## Checking our own result
+
+After the hackathon we audited the model. We found these problems:
+
+- **The map had seen its own answers.** Its model was trained on the month it scored. The map now uses the December 2024 backtest model, trained only on earlier months. About 17% of its top 1% got a new case in January 2025, vs 3.2% of all parcels.
+- **Our cleanup missed a field.** The ID-like row number `fid` was still in the model.
+- **Some fields looked ahead.** The overdue fields were measured as of Feb 2026, after the test months.
+- **The test month also decided when to stop training.** A settings mistake also stopped training after one decision tree in every fold, so many parcels have tied scores.
+
+We reran the backtest with each issue changed. Parcels tied at the cutoff are averaged here, which is why the first row is slightly above the 4.1x reported above.
+
+| Version | Precision, top 1% | Lift |
+|---|---|---|
+| As reported | 15.0% | 4.2x |
+| Without `fid` and the overdue fields | 16.9% | 4.7x |
+| Stopping chosen on an earlier month | 15.1% | 4.2x |
+| Both changes | 16.5% | 4.6x |
+| Both changes, and the stopping mistake fixed | 16.5% | 4.6x |
+
+The lift stays above 4x in every version, so we keep the 4.1x we presented.
+
 ## The dashboard
 
 - **Neighborhood Debt:** map and ranking of overdue violations, with the top neighborhoods outlined.
-- **Parcel Risk:** map of the highest-scoring parcels. Use it to see the ranking, not to judge accuracy (see Limitations).
-- **Model Insights:** backtest precision against the random baseline, and the features the model uses most.
+- **Parcel Risk:** map of the highest-scoring parcels for January 2025, from the December 2024 backtest model, which was trained only on earlier months.
+- **Model Insights:** backtest precision against the random baseline, and feature importance from a larger model trained on all 24 months.
 
 ## Run locally
 
@@ -97,7 +118,7 @@ docs/                   Dashboard screenshots
 ## Limitations
 
 - **Rare events and a limited set of parcels.** Each test month has only 517 to 777 parcels with a new case, so results move from month to month. The model covers parcels with at least one case since 2017, not every parcel in the city.
-- **Few test windows.** There are four test months, and each one was also used to decide when to stop training. The Parcel Risk map comes from a final model that had already seen the month it scores, so its scores look more certain than they should. Only the backtest numbers above measure accuracy.
+- **Few test windows and coarse scores.** There are only four test months. The model gives many parcels the same score, so the exact cutoff of the top 1% is partly arbitrary.
 - **Enforcement changes over time.** The data shows where the city recorded violations, not where every problem is. If inspection patterns change, the ranking can drift.
 
 ## Credits
